@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <script id="vertex-shader" type="x-shader/x-vertex">
+        attribute vec4 vPosition;
+        varying vec3 L, E, fObjPos;
+        uniform mat4 modelViewMatrix;
+        uniform mat4 projectionMatrix;
+        uniform vec4 lightPosition;
+
+        void main()
+        {
+            vec3 pos = (modelViewMatrix * vPosition).xyz;
+            if (lightPosition.w == 0.0) L = normalize(lightPosition.xyz);
+            else L = normalize(lightPosition.xyz - pos);
+
+            E = -normalize(pos);
+            fObjPos = vPosition.xyz;
+            gl_Position = projectionMatrix * modelViewMatrix * vPosition;
+        }
+        </script>
+
+        <script id="fragment-shader" type="x-shader/x-fragment">
+        precision mediump float;
+
+        uniform vec4 ambientProduct;
+        uniform vec4 diffuseProduct;
+        uniform vec4 specularProduct;
+        uniform float shininess;
+        uniform float bumpScale;
+        uniform sampler2D bumpMap;
+        uniform mat3 normalMatrix;
+        varying vec3 L, E, fObjPos;
+
+        const float PI = 3.14159265;
+        const float TEXEL_U = 1.0 / 720.0;
+        const float TEXEL_V = 1.0 / 361.0;
+
+        void main()
+        {
+            // 구 위의 점 -> (u, v)
+            vec3 n = normalize(fObjPos); //구형태는 점이 곧 법선 벡터
+            vec2 uv = vec2(atan(n.z, n.x) / (2.0 * PI) + 0.5,
+                        asin(clamp(n.y, -1.0, 1.0)) / PI + 0.5);
+
+            // 높이 및 u, v 방향 이웃 높이
+            float h  = texture2D(bumpMap, uv).r;
+            float hu = texture2D(bumpMap, vec2(fract(uv.x + TEXEL_U), uv.y)).r;
+            float hv = texture2D(bumpMap, uv + vec2(0.0, TEXEL_V)).r;
+
+            // 접선 프레임 (u: 경도 증가 방향, v: 위쪽 방향)
+            vec3 T = cross(n, vec3(0.0, 1.0, 0.0));
+            if (length(T) < 1e-4) T = vec3(1.0, 0.0, 0.0);   // 극점 보호
+            T = normalize(T);
+            vec3 B = cross(T, n);
+
+            // 법선 교란 후 눈 좌표계로
+            vec3 nb = normalize(n - bumpScale * ((hu - h) * T + (hv - h) * B));
+            vec3 N = normalize(normalMatrix * nb);
+
+            
+                    
+            float land = step(0.5 / 255.0, h); //육지 여부
+            vec3 landColor = mix(vec3(0.6, 0.85, 0.4), vec3(0.05, 0.4, 0.1), sqrt(h)); //높이에 따른 색상 낮으면 연초록 높으면 찐초록
+            vec3 baseColor = mix(vec3(0.0, 0.5, 1), landColor, land); //바다면 파란색, 육지면 LandColor색상
+
+            vec3 H = normalize(L + E); //Half 벡터 계산
+
+            vec4 ambient = ambientProduct * vec4(baseColor, 1.0); 
+
+            float Kd = max(dot(L, N), 0.0); //diffusion 상수
+            vec4 diffuse = Kd * diffuseProduct * vec4(baseColor, 1.0);
+
+            float Ks = pow(max(dot(N, H), 0.0), shininess); //specular 상수
+            vec4 specular = Ks * specularProduct * mix(1.0, 0.1, land);
+
+            if (dot(L, N) < 0.0) specular = vec4(0.0, 0.0, 0.0, 1.0); //뒤로 반사 삭제
+
+            vec4 fColor = ambient + diffuse + specular;
+            fColor.a = 1.0;
+            gl_FragColor = fColor;
+        }
+        </script>
+
+        
+            <p> </p>
+            <button id="Button0">Increase R</button>
+            <button id="Button1">Decrease R</button>
+            <p> </p>
+            <button id="Button2">Increase Speed</button>
+            <button id="Button3">Decrease Speed</button>
+            
+            
+            <p> </p>
+            <button id="Toggle">Toggle Rotate</button>
+        <button id = "Button6">Increase Subdivisions</button>
+        <button id = "Button7">Decrease Subdivisions</button>
+
+
+        <script type="text/javascript" src="../Common/webgl-utils.js"></script>
+        <script type="text/javascript" src="../Common/initShaders.js"></script>
+        <script type="text/javascript" src="../Common/MV.js"></script>
+        <script type="text/javascript" src="Elevation.js"></script>
+        <script type="text/javascript" src="Earth.js"></script>
+
+    </head>
+
+    <body>
+        <canvas id="gl-canvas" width="512" height="512">
+            Oops ... your browser doesn't support the HTML5 canvas element
+        </canvas>
+
+    </body>
+</html>
